@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { ENGINE_DIR, exists, ensureDir } from './util.mjs';
-import { STOP, stem } from './copyrules.mjs';
+import { STOP, stem, tokens } from './copyrules.mjs';
 
 const SRC = path.join(ENGINE_DIR, 'native', 'ocr.swift');
 
@@ -55,7 +55,7 @@ export function captionWords(byApp, locale = 'en-US') {
   const count = new Map();
   for (const caps of byApp) {
     const seen = new Set();
-    for (const c of caps) for (const w of c.toLocaleLowerCase(locale).split(/[^\p{L}\p{N}]+/u)) {
+    for (const c of caps) for (const w of tokens(c, locale)) {
       if (w.length < 3 || STOP.has(w) || /^\d+$/.test(w)) continue;
       const s = stem(w, locale);
       if (seen.has(s)) continue;

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, ENGINE_DIR, exists, ensureDir } from './util.mjs';
-import { RX, BRANDS, STOP, stem } from './copyrules.mjs';
+import { RX, BRANDS, STOP, stem, tokens } from './copyrules.mjs';
 
 const SIZES = readJson(path.join(ENGINE_DIR, 'sizes.json'));
 export const LIMITS = SIZES.limits.metadata;
@@ -138,7 +138,7 @@ export function toMarkdown(locale, f, { appName = 'App', intro = '' } = {}) {
 }
 
 /** Words of a text for keyword hygiene (lower-cased, stemmed). */
-const wordsOf = (s, locale) => (s || '').toLocaleLowerCase(locale).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => stem(w, locale));
+const wordsOf = (s, locale) => tokens(s, locale).map((w) => stem(w, locale));
 
 const GENERIC = /^(app|apps|iphone|ipad|ios|free|application|aplicación|aplicativo|anwendung|appli)$/i;
 const SUB_WORDS = /\b(subscri\w*|premium|pro|plus|in-app purchase\w*|auto-?renew\w*|suscrip\w*|assinatura\w*|abonnement\w*|abo\b|abonnier\w*|langganan|abbonament\w*|подписк\w*|サブスク\w*|定期購読|구독|订阅|訂閱|اشتراك|מנוי|सदस्यता|subskrypc\w*|prenumeration\w*|đăng ký|สมัครสมาชิก)/iu;
@@ -188,19 +188,20 @@ export function checkLocale(f, { locale, profile = {}, plan = {}, shared = {}, p
     if (/[;|]/.test(kw)) add('warn', 'keywords', 'separator', 'separate keywords with commas only');
     const terms = kw.split(',').map((t) => t.trim()).filter(Boolean);
     const used = new Set(wordsOf(`${f.name || ''} ${f.subtitle || ''}`, locale));
+    // Remember where each word first appeared by term index, not by term text: "spor,spor" lists one term twice.
     const seen = new Map();
-    for (const t of terms) {
-      const raw = t.toLocaleLowerCase(locale).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-      for (const r of raw) {
+    terms.forEach((t, i) => {
+      for (const r of tokens(t, locale)) {
         const w = stem(r, locale);
         if (used.has(w)) add('warn', 'keywords', 'in-name', `"${r}" is already in the name or subtitle — those words are indexed; spend the bytes elsewhere`);
-        if (seen.has(w) && seen.get(w) !== t) add('warn', 'keywords', 'duplicate', `"${r}" appears twice ("${seen.get(w)}", "${t}")`);
-        seen.set(w, t);
+        const prev = seen.get(w);
+        if (prev && prev.i !== i) add('warn', 'keywords', 'duplicate', prev.t === t ? `"${t}" is listed twice` : `"${r}" appears twice ("${prev.t}", "${t}")`);
+        else if (!prev) seen.set(w, { t, i });
       }
       if (STOP.has(t.toLowerCase())) add('info', 'keywords', 'stop-word', `"${t}" is a stop word`);
       if (BRANDS.includes(t.toLowerCase())) add('error', 'keywords', 'trademark', `"${t}" is another company's trademark (Apple 2.3.7)`);
       if (GENERIC.test(t)) add('warn', 'keywords', 'generic', `"${t}" is implied or ignored — wasted bytes`);
-    }
+    });
     const appName = (f.name || '').split(/[:–—-]/)[0].trim().toLowerCase();
     if (appName && terms.some((t) => t.toLowerCase() === appName)) add('warn', 'keywords', 'app-name', 'the app name is already indexed');
     const cat = (shared.primaryCategory || profile.app?.category || '').toLowerCase();

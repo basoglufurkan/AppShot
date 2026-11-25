@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFields, parseDocument, checkLocale, packKeywords, writeFastlane, localeFromHeading } from '../engine/lib/metadata.mjs';
+import { tokens } from '../engine/lib/copyrules.mjs';
 import { tmp } from './_helpers.mjs';
 
 const codes = (issues, level) => issues.filter((i) => !level || i.level === level).map((i) => i.code);
@@ -55,6 +56,28 @@ test('keyword packing drops name words, generic words and stays within 100 bytes
   const r = packKeywords(['focus timer', 'pomodoro', 'app', 'study', 'übung'.repeat(30)], { locale: 'en-US', name: 'Nova: Focus', subtitle: 'Timer' });
   assert.equal(r.field, 'pomodoro,study');
   assert.ok(r.bytes <= 100);
+});
+
+test('Hindi and Thai words keep their vowel signs (combining marks)', () => {
+  assert.deepEqual(tokens('ध्यान टाइमर', 'hi'), ['ध्यान', 'टाइमर']);
+  assert.deepEqual(tokens('สมาธิ, จับเวลา', 'th'), ['สมาธิ', 'จับเวลา']);
+  // Split on letters only, "ध्यान" became ध, य, न — so "नींद" (starts with न) looked like a name word and a repeat.
+  const clean = checkLocale({ name: 'Nova', subtitle: 'ध्यान टाइमर', keywords: 'नींद,नया', description: 'd' }, { locale: 'hi' });
+  assert.deepEqual(codes(clean).filter((c) => c === 'in-name' || c === 'duplicate'), []);
+  // A real repeat is reported once, as the whole word.
+  const hi = checkLocale({ name: 'Nova', subtitle: 'ध्यान टाइमर', keywords: 'ध्यान,पढ़ाई', description: 'd' }, { locale: 'hi' });
+  assert.deepEqual(hi.filter((x) => x.code === 'in-name').map((x) => x.msg.split('"')[1]), ['ध्यान']);
+  const th = checkLocale({ name: 'Nova', subtitle: 'สมาธิ', keywords: 'จับเวลา,สมาธิ', description: 'd' }, { locale: 'th' });
+  assert.deepEqual(th.filter((x) => x.code === 'in-name').map((x) => x.msg.split('"')[1]), ['สมาธิ']);
+  assert.equal(packKeywords(['ध्यान', 'नींद'], { locale: 'hi', name: 'Nova', subtitle: 'ध्यान टाइमर' }).field, 'नींद');
+});
+
+test('a keyword listed twice verbatim is a duplicate', () => {
+  const twice = checkLocale({ name: 'Nova', keywords: 'spor,spor', description: 'd' }, { locale: 'en-US' }).filter((x) => x.code === 'duplicate');
+  assert.equal(twice.length, 1);
+  assert.match(twice[0].msg, /"spor" is listed twice/);
+  assert.ok(codes(checkLocale({ name: 'Nova', keywords: 'workout,workouts', description: 'd' }, { locale: 'en-US' })).includes('duplicate'));
+  assert.ok(!codes(checkLocale({ name: 'Nova', keywords: 'focus timer,pomodoro', description: 'd' }, { locale: 'en-US' })).includes('duplicate'));
 });
 
 test('fastlane export writes deliver files and categories', () => {

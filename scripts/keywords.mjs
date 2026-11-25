@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { parseArgs, findWorkspace, readJson, writeJson, list, L, die, log } from '../engine/lib/util.mjs';
 import { nicheKeywords } from '../engine/lib/niches.mjs';
-import { coverage, STOP, BRANDS } from '../engine/lib/copyrules.mjs';
+import { coverage, STOP, BRANDS, tokens } from '../engine/lib/copyrules.mjs';
 
 const args = parseArgs();
 const cmd = args._[0] || 'seed';
@@ -57,7 +57,7 @@ if (cmd === 'field') {
   const subtitle = args.subtitle ?? L(plan.app?.subtitle, locale) ?? profile.store?.subtitle ?? '';
   const pool = [...kws, ...list(args.extra)];
   if (!pool.length) die('No keywords to build from. Add plan.keywords or --keywords.');
-  const used = new Set(`${title} ${subtitle}`.toLocaleLowerCase(locale).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => norm(w, locale)));
+  const used = new Set(tokens(`${title} ${subtitle}`, locale).map((w) => norm(w, locale)));
   const brands = new Set(BRANDS);
   const seen = new Set();
   const dropped = [];

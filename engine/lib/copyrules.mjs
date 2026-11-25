@@ -36,6 +36,9 @@ export const BRANDS = ['chatgpt', 'openai', 'gemini', 'instagram', 'tiktok', 'sn
 export const COMMON_WORD_BRANDS = ['calm', 'mint', 'notion', 'threads', 'discord', 'amazon', 'excel', 'strava', 'bumble', 'hinge', 'canva'];
 
 export const words = (t) => plain(t).split(/\s+/).filter(Boolean);
+// Lower-cased word tokens for matching. Combining marks (\p{M}) belong to the word: Devanagari and Thai vowel signs
+// are marks, so splitting on letters and digits alone cuts "ध्यान" into ध, य, न.
+export const tokens = (t, locale) => String(t ?? '').toLocaleLowerCase(locale).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 
 export function lintCaption(text, { locale = 'en-US', kind = 'headline', store = 'ios', appName = '', index = 0, hasSubscriptions = false, niche } = {}) {
   const issues = [];
@@ -150,7 +153,7 @@ export function lintPlan(plan, { locale, store = 'ios', size, profile = {}, layo
   const dup = heads.find((h, i) => heads.indexOf(h) !== i);
   if (dup) set.push({ level: 'error', code: 'duplicate', msg: `Duplicate headline "${dup}".` });
   const freq = new Map();
-  for (const h of heads) for (const w of new Set(h.split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 2 && !STOP.has(x)))) freq.set(w, (freq.get(w) || 0) + 1);
+  for (const h of heads) for (const w of new Set(tokens(h, locale).filter((x) => x.length > 2 && !STOP.has(x)))) freq.set(w, (freq.get(w) || 0) + 1);
   for (const [w, c] of freq) if (c >= 3) set.push({ level: 'warn', code: 'repetition', msg: `"${w}" appears in ${c} headlines — vary the language.` });
   return { shots, set };
 }
@@ -167,7 +170,7 @@ export function stem(w, locale) {
 /** Keyword coverage of captions (screenshot captions are treated as searchable text). */
 export function coverage(plan, keywords, locale) {
   const fb = plan.defaultLocale || plan.locales?.[0];
-  const caps = (plan.shots || []).map((s) => `${plain(L(s.headline, locale, fb))} ${plain(L(s.subhead, locale, fb))}`.toLocaleLowerCase(locale).split(/[^\p{L}\p{N}+]+/u));
+  const caps = (plan.shots || []).map((s) => `${plain(L(s.headline, locale, fb))} ${plain(L(s.subhead, locale, fb))}`.toLocaleLowerCase(locale).split(/[^\p{L}\p{M}\p{N}+]+/u));
   return keywords.map((k) => {
     const parts = k.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean).map((p) => stem(p, locale));
     const at = caps.map((tokens, i) => (parts.every((p) => tokens.some((t) => t.startsWith(p))) ? i + 1 : 0)).filter(Boolean);
