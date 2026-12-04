@@ -342,7 +342,9 @@ export async function compose({ plan, workspace, sizeId, locale, assetUrl = file
     }
     inner += await decorHtml(shot.decor, { W, H, theme, seed: ctx.seed + ':shot', slotW: W });
     inner += tpl.render(ctx);
-    slotsHtml += `<section class="slot" data-index="${k}" data-shot="${esc(shot.id || i + 1)}" data-layout="${esc(shot.layout || 'hero-device')}" data-missing="${(shot.screens || shot.screen) ? ctx.screens.filter((x) => x.missing).length : 0}" style="${style({
+    // The writing direction lives on the slot, not on <html>: an RTL root flips the page's scroll origin, and the
+    // per-slot capture (clip at x 0 after translating the strip) then grabs the same frame every time.
+    slotsHtml += `<section class="slot" dir="${ctx.rtl ? 'rtl' : 'ltr'}" data-index="${k}" data-shot="${esc(shot.id || i + 1)}" data-layout="${esc(shot.layout || 'hero-device')}" data-missing="${(shot.screens || shot.screen) ? ctx.screens.filter((x) => x.missing).length : 0}" style="${style({
       position: 'absolute', left: k * W, top: 0, width: W, height: H, overflow: panorama ? 'visible' : 'hidden', zIndex: panorama ? N - k : 1,
     })}">${inner}</section>`;
   }
@@ -382,7 +384,7 @@ ${slotCss}
 ${localFontFaces(plan, workspace, assetUrl)}
 ${plan.css || ''}`;
 
-  const html = `<!doctype html><html lang="${esc(locale)}" dir="${loc.dir || 'ltr'}"><head><meta charset="utf-8">
+  const html = `<!doctype html><html lang="${esc(locale)}" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=${viewAll ? stripW : W}">
 ${googleFontsLink(themes.concat(baseTheme), plan)}
 <style>${css}</style></head><body data-poster="${Number(plan.creative?.poster ?? 0.42)}"${(plan.creative?.motion ?? '') === 'none' ? ' data-frozen="1"' : ''}>
